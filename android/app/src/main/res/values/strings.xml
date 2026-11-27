@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_service_description">Lis necesita este permiso para poder pulsar el botón de enviar en WhatsApp de forma autónoma, sin que tú tengas que tocar la pantalla.</string>
+</resources>

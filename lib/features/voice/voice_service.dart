@@ -22,22 +22,41 @@ class VoiceService {
   }
 
   // 3. Método para Escuchar
-  Future<void> listen({required Function(String) onResult}) async {
+  Future<void> listen({
+    required Function(String) onResult,
+    VoidCallback? onListeningStopped,
+  }) async {
     if (!_isListening) {
       // Pide permisos de micrófono internamente e inicializa el servicio de Google
-      bool available = await _speech.initialize(
-        onStatus: (status) => debugPrint('STT Status: $status'),
-        onError: (errorNotification) => debugPrint('STT Error: $errorNotification'),
+      final available = await _speech.initialize(
+        onStatus: (status) {
+          debugPrint('STT Status: $status');
+          if (status == 'done' || status == 'notListening') {
+            if (_isListening) {
+              _isListening = false;
+              onListeningStopped?.call();
+            }
+          }
+        },
+        onError: (errorNotification) {
+          debugPrint('STT Error: $errorNotification');
+          if (_isListening) {
+            _isListening = false;
+            onListeningStopped?.call();
+          }
+        },
       );
-      
+
       if (available) {
         _isListening = true;
-        _speech.listen(
+        await _speech.listen(
           onResult: (val) {
-            // "val.recognizedWords" es el texto final que el celular entendió
+            // "val.recognizedWords" es el texto que el dispositivo reconoció
             onResult(val.recognizedWords);
           },
-          localeId: 'es_ES', // Forzamos reconocimiento en Español
+          listenOptions: stt.SpeechListenOptions(
+            localeId: 'es_ES', // Forzamos reconocimiento en Español
+          ),
         );
       } else {
         debugPrint("El reconocimiento de voz no está disponible en este dispositivo.");
@@ -46,9 +65,9 @@ class VoiceService {
   }
 
   // Detener el micrófono
-  void stopListening() {
+  Future<void> stopListening() async {
     if (_isListening) {
-      _speech.stop();
+      await _speech.stop();
       _isListening = false;
     }
   }

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aplicacion_sup/core/providers/user_provider.dart';
-import 'package:aplicacion_sup/features/voice/assistant_screen.dart';
 
 // ConsumerStatefulWidget permite que la pantalla reaccione a los cambios de Riverpod
 class OnboardingScreen extends ConsumerStatefulWidget {
-  const OnboardingScreen({super.key});
+  final bool isEditing;
+
+  const OnboardingScreen({super.key, this.isEditing = false});
 
   @override
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -17,32 +18,50 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _edadController = TextEditingController();
   final _preferenciasController = TextEditingController();
 
-  void _guardarPerfil() {
+  @override
+  void initState() {
+    super.initState();
+    final current = ref.read(userProvider);
+    if (current != null) {
+      _nombreController.text = current.nombre;
+      _edadController.text = current.edad.toString();
+      _preferenciasController.text = current.preferencias;
+    }
+  }
+
+  @override
+  void dispose() {
+    _nombreController.dispose();
+    _edadController.dispose();
+    _preferenciasController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _guardarPerfil() async {
     // 1. Validar que no falten datos importantes
-    if (_nombreController.text.isEmpty || _edadController.text.isEmpty) {
+    if (_nombreController.text.trim().isEmpty || _edadController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Por favor, ingresa tu nombre y edad.')),
       );
       return;
     }
 
-    // 2. Le decimos a Riverpod que guarde los datos en memoria global
-    // Usamos ref.read() para llamar a las funciones de nuestro Notifier.
-    ref.read(userProvider.notifier).saveUser(
-      _nombreController.text,
-      int.tryParse(_edadController.text) ?? 18,
-      _preferenciasController.text,
-    );
+    final nombre = _nombreController.text.trim();
+    final edad = int.tryParse(_edadController.text.trim()) ?? 18;
+    final preferencias = _preferenciasController.text.trim();
 
-    // 3. Mostramos feedback visual de éxito
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('¡Bienvenido, ${_nombreController.text}! Perfil guardado.')),
-    );
-    
-    // 4. Navegamos a la pantalla del Asistente
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (context) => const AssistantScreen()),
-    );
+    // 2. Guardamos en disco (SharedPreferences) y en memoria global (Riverpod).
+    // Si es registro inicial, AsistenteApp cambiará automáticamente a AssistantScreen.
+    await ref.read(userProvider.notifier).saveUser(nombre, edad, preferencias);
+
+    if (!mounted) return;
+
+    if (widget.isEditing) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Perfil actualizado para $nombre.')),
+      );
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -65,12 +84,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (widget.isEditing)
+                    Align(
+                      alignment: Alignment.topLeft,
+                      child: IconButton(
+                        icon: const Icon(Icons.arrow_back, color: Colors.white),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ),
                   const Icon(Icons.psychology, size: 80, color: Colors.tealAccent),
                   const SizedBox(height: 24),
-                  const Text(
-                    'Configura tu Asistente',
+                  Text(
+                    widget.isEditing ? 'Editar Perfil' : 'Configura tu Asistente',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
@@ -120,9 +147,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       ),
                       elevation: 8,
                     ),
-                    child: const Text(
-                      'COMENZAR',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    child: Text(
+                      widget.isEditing ? 'GUARDAR CAMBIOS' : 'COMENZAR',
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ],
@@ -152,7 +179,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         labelStyle: const TextStyle(color: Colors.white60),
         prefixIcon: Icon(icon, color: Colors.tealAccent),
         filled: true,
-        fillColor: Colors.white.withOpacity(0.05), // Efecto ligeramente transparente
+        fillColor: Colors.white.withValues(alpha: 0.05), // Efecto ligeramente transparente
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,

@@ -1,4 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+// Proveedor de SharedPreferences inyectado desde main()
+final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
+  throw UnimplementedError('sharedPreferencesProvider debe inicializarse en main()');
+});
 
 // 1. MODELO DE DATOS
 // Define qué información compone el perfil de nuestro usuario.
@@ -13,7 +19,6 @@ class UserProfile {
     required this.preferencias,
   });
 
-  // Un método útil para duplicar el perfil cambiando solo algunos datos si hace falta.
   UserProfile copyWith({
     String? nombre,
     int? edad,
@@ -27,27 +32,54 @@ class UserProfile {
   }
 }
 
-// 2. EL NOTIFICADOR DE ESTADO (CEREBRO LOCAL) VERSIÓN MODERNA
-// Administra el perfil de usuario en la memoria de la aplicación.
+// 2. EL NOTIFICADOR DE ESTADO (CEREBRO LOCAL CON PERSISTENCIA)
 class UserNotifier extends Notifier<UserProfile?> {
-  
+  static const _keyNombre = 'user_nombre';
+  static const _keyEdad = 'user_edad';
+  static const _keyPreferencias = 'user_preferencias';
+
   @override
   UserProfile? build() {
-    // Retornamos "null" como estado inicial (asumiendo que aún no hay usuario registrado).
-    return null;
+    final prefs = ref.read(sharedPreferencesProvider);
+    final nombre = prefs.getString(_keyNombre);
+    if (nombre == null || nombre.trim().isEmpty) {
+      return null;
+    }
+    return UserProfile(
+      nombre: nombre,
+      edad: prefs.getInt(_keyEdad) ?? 18,
+      preferencias: prefs.getString(_keyPreferencias) ?? '',
+    );
   }
 
-  // Este método será llamado por la pantalla de registro cuando el usuario presione "Guardar".
-  void saveUser(String nombre, int edad, String preferencias) {
-    // Al asignarle un nuevo valor a "state", toda la app se actualiza automáticamente.
-    state = UserProfile(nombre: nombre, edad: edad, preferencias: preferencias);
-    
-    // TODO: Más adelante agregaremos aquí la lógica para guardar en MongoDB y Caché Local.
+  // Guarda el perfil tanto en disco (SharedPreferences) como en memoria global (Riverpod).
+  Future<void> saveUser(String nombre, int edad, String preferencias) async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    final nombreLimpio = nombre.trim();
+    final preferenciasLimpias = preferencias.trim();
+
+    await prefs.setString(_keyNombre, nombreLimpio);
+    await prefs.setInt(_keyEdad, edad);
+    await prefs.setString(_keyPreferencias, preferenciasLimpias);
+
+    state = UserProfile(
+      nombre: nombreLimpio,
+      edad: edad,
+      preferencias: preferenciasLimpias,
+    );
+  }
+
+  // Permite borrar el perfil local si el usuario desea reiniciar el registro.
+  Future<void> clearUser() async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.remove(_keyNombre);
+    await prefs.remove(_keyEdad);
+    await prefs.remove(_keyPreferencias);
+    state = null;
   }
 }
 
-// 3. EL PROVEEDOR GLOBAL (MODERNO)
-// Usamos NotifierProvider en lugar de StateNotifierProvider
+// 3. EL PROVEEDOR GLOBAL
 final userProvider = NotifierProvider<UserNotifier, UserProfile?>(() {
   return UserNotifier();
 });

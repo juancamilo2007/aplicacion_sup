@@ -1,42 +1,55 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-// Importaremos nuestra pantalla de Onboarding más adelante
+import 'package:aplicacion_sup/core/providers/user_provider.dart';
 import 'package:aplicacion_sup/features/onboarding/onboarding_screen.dart';
+import 'package:aplicacion_sup/features/voice/assistant_screen.dart';
 
 void main() async {
   // Asegura que los conectores de Flutter con el motor nativo estén listos
-  // (necesario antes de cargar archivos como el .env)
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Cargamos nuestras variables secretas (crearemos el archivo .env en el siguiente paso)
+  // Cargamos variables de entorno locales si existen
   try {
     await dotenv.load(fileName: ".env");
   } catch (e) {
     debugPrint("No se encontró el archivo .env, asegúrate de crearlo.");
   }
 
-  // ProviderScope es el "cerebro" de Riverpod que guarda la memoria global
-  runApp(const ProviderScope(child: AsistenteApp()));
+  // Inicializamos almacenamiento local antes de arrancar la interfaz
+  final prefs = await SharedPreferences.getInstance();
+
+  // ProviderScope guarda la memoria global e inyecta SharedPreferences
+  runApp(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+      ],
+      child: const AsistenteApp(),
+    ),
+  );
 }
 
-class AsistenteApp extends StatelessWidget {
+class AsistenteApp extends ConsumerWidget {
   const AsistenteApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final userProfile = ref.watch(userProvider);
+
     return MaterialApp(
-      title: 'Asistente Personal',
+      title: 'LIS - Asistente Personal',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.deepPurple, // Un color moderno por defecto
-          brightness: Brightness.dark,  // Tema oscuro para que luzca premium
+          seedColor: Colors.deepPurple,
+          brightness: Brightness.dark,
         ),
         useMaterial3: true,
       ),
-      // Lanzamos nuestra pantalla gráfica principal
-      home: const OnboardingScreen(),
+      // Si ya existe perfil guardado, entra directo al asistente; si no, pide registro
+      home: userProfile == null ? const OnboardingScreen() : const AssistantScreen(),
     );
   }
 }
